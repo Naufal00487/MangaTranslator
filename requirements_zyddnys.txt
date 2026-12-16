@@ -1,0 +1,4 @@
+# Untuk ENGINE = "zyddnys". Pasang PyTorch dulu (https://pytorch.org/get-started/locally/).
+# Butuh Python 3.12+, git, dan compiler C/C++ (pydensecrf dibangun dari GitHub).
+-r requirements.txt
+-r manga-image-translator/requirements.txt

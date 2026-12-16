@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.egg-info/
+/build/
+/dist/
+
+# Environments
+/venv/
+/.venv/
+/runtime/
+/deps/
+.env
+
+# Tool caches
+/.pytest_cache/
+/.ruff_cache/
+
+# Editors and OS
+/.vscode/
+/.idea/
+.DS_Store
+Thumbs.db
+
+# Local launchers
+start-webui.bat
+start-webui.sh
+
+# Output, logs, and scratch
+/output/
+/.scratch/
+*.log
+
+# Models (downloaded at runtime)
+/models/*
+!/models/models_are_downloaded_here.txt
+
+# Fonts (user-supplied packs)
+/fonts/*
+!/fonts/place_font_packs_here.txt

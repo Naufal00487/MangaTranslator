@@ -1,0 +1,4 @@
+# Untuk ENGINE = "mangatranslator". Pasang PyTorch dulu (https://pytorch.org/get-started/locally/).
+# Butuh Python 3.11+
+-r requirements.txt
+-r Translator/requirements.txt

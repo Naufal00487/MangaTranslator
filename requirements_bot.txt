@@ -1,0 +1,3 @@
+# Tambahan untuk bot.py (Telegram). Pasang di venv engine yang kamu pakai, setelah requirements engine tsb.
+requests
+pypdf

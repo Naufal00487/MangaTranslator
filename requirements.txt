@@ -1,0 +1,4 @@
+# Bagian alur sendiri (download + PDF). Wajib untuk semua engine.
+gallery-dl
+img2pdf
+pillow>=11.1.0

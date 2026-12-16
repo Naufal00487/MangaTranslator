@@ -1,0 +1,180 @@
+/* Gradio 6 pads gr.HTML even with padding=False */
+.html-container:has(.mangatranslator-header) {
+    padding: 0;
+}
+
+.mangatranslator-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+    margin-bottom: 12px;
+}
+
+.mangatranslator-logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
+    flex-shrink: 0;
+}
+
+.mangatranslator-title {
+    font-size: 1.75rem;
+    font-weight: 700;
+    margin: 0;
+    line-height: 1;
+    color: var(--body-text-color);
+}
+
+#settings-tab-container {
+    padding-top: 15px;
+}
+
+#settings-nav {
+    width: 15em !important;
+    padding: 10px 5px 10px 10px !important;
+    border-right: 1px solid var(--border-color-primary);
+    min-width: 15em !important;
+    flex-grow: 0 !important;
+    flex-shrink: 0 !important;
+}
+
+#settings-nav button.nav-button {
+    display: block !important;
+    width: 100% !important;
+    border: none !important;
+    background: none !important;
+    text-align: left !important;
+    padding: 8px 10px !important;
+    margin-bottom: 4px !important;
+    border-radius: 4px !important;
+    color: var(--body-text-color) !important;
+    font-size: var(--text-lg) !important;
+    transition:
+        background-color 0.1s ease,
+        color 0.1s ease;
+    font-weight: bold !important;
+    cursor: pointer;
+}
+
+#settings-nav button.nav-button:hover {
+    background-color: var(--background-fill-secondary-hover) !important;
+    color: var(--body-text-color-hover) !important;
+}
+
+#settings-nav button.nav-button-selected {
+    background-color: var(--neutral-100) !important;
+    color: var(--neutral-800) !important;
+}
+
+.dark #settings-nav button.nav-button-selected {
+    background-color: var(--neutral-700) !important;
+    color: var(--primary-300) !important;
+}
+
+#config-content-area {
+    padding-left: 20px;
+    padding-right: 15px;
+}
+
+#config-content-area .settings-group {
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    margin-bottom: 25px;
+    background-color: transparent;
+}
+
+#config-content-area .settings-group .prose h3 {
+    margin-top: 0;
+    margin-bottom: 1.25em;
+    padding-bottom: 0.5em;
+    border-bottom: 1px solid var(--border-color-primary);
+    font-size: var(--text-lg);
+    font-weight: bold;
+    color: var(--body-text-color);
+}
+
+#config-content-area .settings-group .block,
+#config-content-area .settings-group div.form,
+#config-content-area .settings-group div.styler {
+    background: transparent !important;
+    border-width: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin-bottom: 1.3em;
+}
+
+#config-content-area .settings-group .wrap:has(.wrap-inner),
+#config-content-area .settings-group .input-container input,
+#config-content-area .settings-group .input-container textarea,
+#config-content-area .settings-group label:has(input[type="radio"]) {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.config-button {
+    margin-bottom: 20px !important;
+    font-weight: normal !important;
+    display: inline-block !important;
+    width: auto !important;
+    max-width: 170px !important;
+    font-size: 1em !important;
+    background-color: var(--neutral-100) !important;
+    color: var(--neutral-800) !important;
+    border: none !important;
+    padding: 8px 16px !important;
+    border-radius: 4px !important;
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease !important;
+}
+
+.config-button:hover {
+    background-color: var(--background-fill-secondary-hover) !important;
+    color: var(--body-text-color-hover) !important;
+}
+
+.dark .config-button {
+    background-color: var(--neutral-800) !important;
+    color: var(--body-text-color-hover) !important;
+}
+
+.dark .config-button:hover {
+    background-color: var(--neutral-900) !important;
+}
+
+#config-button-row {
+    margin-bottom: 5px;
+}
+
+#translator_input_image img,
+#translator_output_image img {
+    display: block;
+    max-height: 1152px;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+    margin: auto;
+}
+
+/* Gradio 5.44.1+ shows a needless scrollbar on these textboxes */
+#translator_special_instructions textarea,
+#batch_special_instructions textarea,
+#translator_status_message textarea,
+#batch_status_message textarea {
+    overflow-y: hidden !important;
+}
+
+/* Gradio hardcodes overflow-y: scroll, which shows an empty scrollbar track */
+#batch_output_gallery .grid-wrap {
+    overflow-y: auto !important;
+}
+
+ul.options {
+    max-height: 400px !important;
+    overflow-y: auto !important;
+}

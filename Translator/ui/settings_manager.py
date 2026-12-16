@@ -1,0 +1,792 @@
+import contextlib
+import json
+import os
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any
+
+from core.llm_defaults import DEFAULT_LLM_PROVIDER, get_provider_sampling_defaults
+from core.validation import clamp_settings
+from utils.logging import log_message
+
+CONFIG_FILE = (
+    Path(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")))
+    / "MangaTranslator"
+    / "config.json"
+)
+
+PROVIDER_MODELS: dict[str, list[str]] = {
+    "Google": [
+        "gemini-4-neon",
+        "gemini-4-hydrogen",
+        "gemini-4-carbon",
+        "gemini-4-argon",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-pro-preview",
+        "gemini-3.1-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-2.5-flash-lite",
+        "gemma-4-31b-it",
+        "gemma-4-26b-a4b-it",
+    ],
+    "OpenAI": [
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6.1-sol",
+        "gpt-6.1-terra",
+        "gpt-6-astra",
+        "gpt-6-sol",
+        "gpt-6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
+        "gpt-5.5-2026-04-23",
+        "gpt-5.4-2026-03-05",
+        "gpt-5.4-mini-2026-03-17",
+        "gpt-5.2-2025-12-11",
+        "gpt-6.2-astra-pro",
+        "gpt-6.2-sol-pro",
+        "gpt-6.1-sol-pro",
+        "gpt-6.1-terra-pro",
+        "gpt-6-astra-pro",
+        "gpt-6-sol-pro",
+        "gpt-6-luna-pro",
+        "gpt-5.6-sol-pro",
+        "gpt-5.6-terra-pro",
+        "gpt-5.6-luna-pro",
+        "gpt-5.5-pro-2026-04-23",
+        "gpt-5.4-pro-2026-03-05",
+        "gpt-5.2-pro-2025-12-11",
+    ],
+    "Anthropic": [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+        "claude-fable-5-1",
+        "claude-fable-5",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-opus-4-5-20251101",
+    ],
+    "SpaceXAI": [
+        "grok-4.7",
+        "grok-4.6",
+        "grok-4.5",
+        "grok-4.3",
+        "grok-4.20-0309-reasoning",
+        "grok-4.20-0309-non-reasoning",
+        "grok-4.20-multi-agent-0309",
+    ],
+    "Meta Model": [
+        "muse-wonder-1.0",
+        "muse-ember-1.0",
+        "muse-spark-1.3-contributor",
+        "muse-spark-1.3",
+        "muse-spark-1.2-contributor",
+        "muse-spark-1.2",
+        "muse-spark-1.1",
+    ],
+    "DeepSeek": [
+        "deepseek-flash",
+        "deepseek-v4-pro",
+    ],
+    "Z.ai": [
+        "glm-5.3-flash",
+        "glm-5.3",
+        "glm-5.2",
+        "glm-5.1",
+        "glm-5",
+        "glm-4.7",
+    ],
+    "Moonshot AI": [
+        "kimi-k3.1-pro",
+        "kimi-k3",
+        "kimi-k2.6",
+    ],
+    "Xiaomi MiMo": [
+        "mimo-v2.6-pro",
+        "mimo-v2.6-flash",
+    ],
+    "QwenCloud": [
+        "qwen4-max",
+        "qwen3.8-flash",
+        "qwen3.8-max-0902",
+        "qwen3.8-max",
+        "qwen3.7-max",
+        "qwen3.7-plus",
+        "qwen3.7-flash",
+    ],
+    "OpenCode": [],
+    "OpenRouter": [],
+    "OpenAI-Compatible": [],
+}
+
+DEFAULT_PROVIDER = DEFAULT_LLM_PROVIDER
+DEFAULT_PROVIDER_SAMPLING = get_provider_sampling_defaults(DEFAULT_PROVIDER)
+
+DEFAULT_SETTINGS = {
+    "provider": DEFAULT_PROVIDER,
+    "google_api_key": "",
+    "openai_api_key": "",
+    "anthropic_api_key": "",
+    "xai_api_key": "",
+    "meta_api_key": "",
+    "deepseek_api_key": "",
+    "zai_api_key": "",
+    "moonshot_api_key": "",
+    "mimo_api_key": "",
+    "qwencloud_api_key": "",
+    "opencode_api_key": "",
+    "opencode_tier": "zen",
+    "openrouter_api_key": "",
+    "openai_compatible_url": "http://localhost:8080/v1",
+    "openai_compatible_api_key": "",
+    "model_name": (
+        PROVIDER_MODELS[DEFAULT_PROVIDER][0]
+        if PROVIDER_MODELS[DEFAULT_PROVIDER]
+        else None
+    ),  # Default active model
+    "provider_models": {
+        "Google": PROVIDER_MODELS["Google"][0] if PROVIDER_MODELS["Google"] else None,
+        "OpenAI": PROVIDER_MODELS["OpenAI"][0] if PROVIDER_MODELS["OpenAI"] else None,
+        "Anthropic": (
+            PROVIDER_MODELS["Anthropic"][0] if PROVIDER_MODELS["Anthropic"] else None
+        ),
+        "SpaceXAI": (
+            PROVIDER_MODELS["SpaceXAI"][0] if PROVIDER_MODELS["SpaceXAI"] else None
+        ),
+        "Meta Model": (
+            PROVIDER_MODELS["Meta Model"][0] if PROVIDER_MODELS["Meta Model"] else None
+        ),
+        "DeepSeek": (
+            PROVIDER_MODELS["DeepSeek"][0] if PROVIDER_MODELS["DeepSeek"] else None
+        ),
+        "Z.ai": PROVIDER_MODELS["Z.ai"][0] if PROVIDER_MODELS["Z.ai"] else None,
+        "Moonshot AI": (
+            PROVIDER_MODELS["Moonshot AI"][0]
+            if PROVIDER_MODELS["Moonshot AI"]
+            else None
+        ),
+        "Xiaomi MiMo": (
+            PROVIDER_MODELS["Xiaomi MiMo"][0]
+            if PROVIDER_MODELS["Xiaomi MiMo"]
+            else None
+        ),
+        "QwenCloud": (
+            PROVIDER_MODELS["QwenCloud"][0] if PROVIDER_MODELS["QwenCloud"] else None
+        ),
+        "OpenCode": None,
+        "OpenRouter": None,
+        "OpenAI-Compatible": None,
+    },
+    "input_language": "Japanese",
+    "output_language": "English",
+    "reading_direction": "rtl",
+    "translation_mode": "one-step",
+    "ocr_method": "LLM",
+    "confidence": 0.6,
+    "conjoined_confidence": 0.35,
+    "panel_confidence": 0.25,
+    "seg_model": "yolo",  # "sam3", "sam2", or "yolo"
+    "bubble_detector_model": "yolo_2",  # "yolo_1" or "yolo_2"
+    "conjoined_detection": True,
+    "use_osb_text_verification": True,
+    "use_panel_sorting": True,
+    "use_otsu_threshold": False,
+    "auto_threshold": True,
+    "thresholding_value": 200,
+    "roi_shrink_px": 5,
+    "inpaint_colored_bubbles": True,
+    "text_segmentation": True,
+    "temperature": DEFAULT_PROVIDER_SAMPLING["temperature"],
+    "top_p": DEFAULT_PROVIDER_SAMPLING["top_p"],
+    "top_k": DEFAULT_PROVIDER_SAMPLING["top_k"],
+    "max_tokens": 32768,
+    "max_font_size": 32,
+    "min_font_size": 8,
+    "auto_font_size": True,
+    "line_spacing_mult": 1.0,
+    "use_ligatures": False,
+    "hyphenate_before_scaling": True,
+    "hyphenation_min_word_length": 8,
+    "badness_exponent": 3.0,
+    "padding_pixels": 4.0,
+    "supersampling_factor": 4,
+    "detach_trailing_punctuation": True,
+    "auto_vertical_text": True,
+    "vertical_line_spacing_mult": 1.0,
+    "vertical_font_size_mult": 1.0,
+    "font_pack": None,
+    "verbose": False,
+    "jpeg_quality": 95,
+    "png_compression": 2,
+    "output_format": "png",
+    "image_upscale_mode": "off",
+    "image_upscale_factor": 2.0,
+    "image_upscale_model": "model_lite",
+    "cleaning_only": False,
+    "upscaling_only": False,
+    "test_mode": False,
+    "reasoning_effort": None,  # None = the model's default from get_reasoning_effort_config
+    # Claude Opus 4.5+, Sonnet 4.6+, Haiku 5.5+, Fable 5+: how eagerly it spends tokens
+    "effort": "medium",
+    "verbosity": "low",  # GPT-5 and GPT-6 series (high/medium/low)
+    "enable_web_search": False,
+    # Google, Gemini 3+: lets the model zoom into and rotate crops with code
+    "enable_code_execution": False,
+    "use_custom_sampling": True,
+    "image_detail": "auto",  # OpenAI models (auto/original/high/low)
+    # Gemini before 3 (auto/high/medium/low); newer models use the per-image fields
+    "media_resolution": "auto",
+    "media_resolution_bubbles": "auto",  # Gemini 3+ and SpaceXAI
+    "media_resolution_context": "auto",  # Gemini 3+ and SpaceXAI
+    "auto_scale": True,
+    "split_long_strips": True,
+    "send_full_page_context": True,
+    "whiteout_conjoined_bubbles": True,
+    "special_instructions": "",
+    "ero_doujinshi_mode": False,
+    "ocr_correction": False,
+    "force_cache_translations": False,
+    "overlap_llm_with_inpaint": True,
+    "upscale_method": "model_lite",  # "model", "model_lite", "lanczos", or "none"
+    "bubble_min_side_pixels": 128,
+    "context_image_max_side_pixels": 1024,
+    "osb_min_side_pixels": 128,
+    "outside_text_enabled": False,
+    "outside_text_seed": 1,
+    "outside_text_huggingface_token": "",
+    "outside_text_inpainting_method": "flux_klein_4b",
+    "outside_text_flux_backend": "sdnq",
+    "outside_text_flux_low_vram": True,
+    "outside_text_flux_sdcpp_cache_mode": "step-skip",
+    "outside_text_flux_sdcpp_diffusion_quant": "Q4_K_M",
+    "outside_text_flux_sdcpp_text_encoder_quant": "Q4_K_XL",
+    "outside_text_flux_num_inference_steps": 4,
+    "outside_text_flux_luminance_correction": True,
+    "outside_text_flux_upscale_small_crops": True,
+    "outside_text_flux_group_regions": False,
+    "outside_text_flux_preserve_art": True,
+    "outside_text_flux_residual_diff_threshold": 0.15,
+    "outside_text_osb_confidence": 0.5,
+    "outside_text_osb_text_free_only": False,
+    "outside_text_osb_recover_missed_text": True,
+    "outside_text_enable_page_number_filtering": False,
+    "outside_text_page_filter_margin_threshold": 0.1,
+    "outside_text_page_filter_min_area_ratio": 0.05,
+    "outside_text_min_area_ignore_ratio": 0.0,
+    "outside_text_bbox_expansion_percent_width": 0.1,
+    "outside_text_bbox_expansion_percent_height": 0.1,
+    "outside_text_osb_render_expansion_narrow_multiplier": 1.0,
+    "outside_text_osb_render_expansion_tiny_multiplier": 1.0,
+    "outside_text_osb_render_expansion_aspect_ratio_threshold": 0.4,
+    "outside_text_osb_render_expansion_area_ratio_threshold": 0.005,
+    "outside_text_osb_font_pack": "",
+    "outside_text_osb_max_font_size": 64,
+    "outside_text_osb_min_font_size": 10,
+    "outside_text_osb_use_ligatures": False,
+    "outside_text_osb_outline_ratio": 0.15,
+    "outside_text_osb_line_spacing": 1.0,
+    "outside_text_osb_padding_pixels": 4.0,
+    "outside_text_osb_auto_vertical_text": True,
+    "outside_text_osb_vertical_line_spacing_mult": 1.0,
+    "outside_text_osb_vertical_font_size_mult": 1.0,
+    "outside_text_text_box_proximity_ratio": 0.02,
+    "outside_text_osb_follow_tilt": True,
+    "outside_text_osb_max_tilt_deg": 20.0,
+    "outside_text_osb_min_tilt_deg": 3.0,
+    "outside_text_osb_tilt_confidence_threshold": 0.5,
+}
+
+DEFAULT_BATCH_SETTINGS = {
+    "batch_input_language": "Japanese",
+    "batch_output_language": "English",
+    "batch_font_pack": None,
+    "batch_special_instructions": "",
+    "batch_ero_doujinshi_mode": False,
+    "batch_parallel_requests": 1,
+    "batch_parallel_within_pages": False,
+    "batch_overlap_llm_with_inpaint": True,
+    "batch_retry_failed_once": True,
+    "batch_previous_context_image_count": 0,
+    "batch_previous_context_text_count": 3,
+    "batch_terminology_memory": True,
+}
+
+
+def _apply_provider_sampling_defaults(settings: dict[str, Any], provider: str):
+    sampling = get_provider_sampling_defaults(provider)
+    settings["temperature"] = sampling["temperature"]
+    settings["top_p"] = sampling["top_p"]
+    settings["top_k"] = sampling["top_k"]
+
+
+# Canonical save order for config.json (unknown keys appended alphabetically at the end)
+CANONICAL_CONFIG_KEY_ORDER: list[str] = [
+    # Provider and model selection
+    "provider_models",
+    "provider",
+    "model_name",
+    "google_api_key",
+    "openai_api_key",
+    "anthropic_api_key",
+    "xai_api_key",
+    "deepseek_api_key",
+    "zai_api_key",
+    "moonshot_api_key",
+    "mimo_api_key",
+    "qwencloud_api_key",
+    "opencode_api_key",
+    "opencode_tier",
+    "openrouter_api_key",
+    "openai_compatible_url",
+    "openai_compatible_api_key",
+    # Translation behavior / LLM options
+    "input_language",
+    "output_language",
+    "reading_direction",
+    "translation_mode",
+    "temperature",
+    "top_p",
+    "top_k",
+    "max_tokens",
+    "send_full_page_context",
+    "whiteout_conjoined_bubbles",
+    "reasoning_effort",
+    "effort",
+    "verbosity",
+    "enable_web_search",
+    "use_custom_sampling",
+    "image_detail",
+    "special_instructions",
+    "batch_special_instructions",
+    "ero_doujinshi_mode",
+    "batch_ero_doujinshi_mode",
+    "ocr_correction",
+    "force_cache_translations",
+    "overlap_llm_with_inpaint",
+    "batch_overlap_llm_with_inpaint",
+    # Rendering
+    "font_pack",
+    "max_font_size",
+    "min_font_size",
+    "auto_font_size",
+    "line_spacing_mult",
+    "use_ligatures",
+    "hyphenate_before_scaling",
+    "hyphenation_min_word_length",
+    "badness_exponent",
+    "supersampling_factor",
+    "detach_trailing_punctuation",
+    "auto_vertical_text",
+    "vertical_line_spacing_mult",
+    "vertical_font_size_mult",
+    # Models / Detection
+    "confidence",
+    "conjoined_confidence",
+    "seg_model",
+    "bubble_detector_model",
+    "conjoined_detection",
+    "panel_confidence",
+    "use_panel_sorting",
+    "use_osb_text_verification",
+    # Cleaning
+    "thresholding_value",
+    "use_otsu_threshold",
+    "auto_threshold",
+    "roi_shrink_px",
+    "inpaint_colored_bubbles",
+    "text_segmentation",
+    # Outside Text Removal
+    "outside_text_enabled",
+    "outside_text_seed",
+    "outside_text_huggingface_token",
+    "outside_text_inpainting_method",
+    "outside_text_flux_backend",
+    "outside_text_flux_low_vram",
+    "outside_text_flux_sdcpp_cache_mode",
+    "outside_text_flux_sdcpp_diffusion_quant",
+    "outside_text_flux_sdcpp_text_encoder_quant",
+    "outside_text_flux_num_inference_steps",
+    "outside_text_flux_luminance_correction",
+    "outside_text_flux_upscale_small_crops",
+    "outside_text_flux_group_regions",
+    "outside_text_flux_preserve_art",
+    "outside_text_flux_residual_diff_threshold",
+    "outside_text_osb_confidence",
+    "outside_text_osb_text_free_only",
+    "outside_text_osb_recover_missed_text",
+    "outside_text_enable_page_number_filtering",
+    "outside_text_page_filter_margin_threshold",
+    "outside_text_page_filter_min_area_ratio",
+    "outside_text_min_area_ignore_ratio",
+    "outside_text_bbox_expansion_percent_width",
+    "outside_text_bbox_expansion_percent_height",
+    "outside_text_osb_render_expansion_narrow_multiplier",
+    "outside_text_osb_render_expansion_tiny_multiplier",
+    "outside_text_osb_render_expansion_aspect_ratio_threshold",
+    "outside_text_osb_render_expansion_area_ratio_threshold",
+    "outside_text_text_box_proximity_ratio",
+    "outside_text_osb_font_pack",
+    "outside_text_osb_max_font_size",
+    "outside_text_osb_min_font_size",
+    "outside_text_osb_use_ligatures",
+    "outside_text_osb_outline_ratio",
+    "outside_text_osb_line_spacing",
+    "outside_text_osb_padding_pixels",
+    "outside_text_osb_auto_vertical_text",
+    "outside_text_osb_vertical_line_spacing_mult",
+    "outside_text_osb_vertical_font_size_mult",
+    "outside_text_osb_follow_tilt",
+    "outside_text_osb_max_tilt_deg",
+    "outside_text_osb_min_tilt_deg",
+    "outside_text_osb_tilt_confidence_threshold",
+    # Output
+    "output_format",
+    "jpeg_quality",
+    "png_compression",
+    "image_upscale_mode",
+    "image_upscale_factor",
+    "image_upscale_model",
+    # General
+    "verbose",
+    "cleaning_only",
+    "upscaling_only",
+    "test_mode",
+    # Batch
+    "batch_input_language",
+    "batch_output_language",
+    "batch_font_pack",
+    "batch_parallel_requests",
+    "batch_parallel_within_pages",
+    "batch_retry_failed_once",
+    "batch_previous_context_image_count",
+    "batch_previous_context_text_count",
+    "batch_terminology_memory",
+    # Metadata
+    "last_seen_version",
+]
+
+
+def save_config(incoming_settings: dict[str, Any]):
+    """Save all settings to config file, updating provider_models and cleaning old keys."""
+    try:
+        current_config_on_disk = {}
+        if CONFIG_FILE.exists():
+            try:
+                with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                    current_config_on_disk = json.load(f)
+            except json.JSONDecodeError:
+                log_message(
+                    f"Warning: Could not decode existing config file at {CONFIG_FILE}. Overwriting with new settings.",
+                    always_print=True,
+                )
+            except Exception as e:
+                log_message(
+                    f"Warning: Error reading config file {CONFIG_FILE}: {e}. Overwriting with new settings.",
+                    always_print=True,
+                )
+
+        known_keys = set(DEFAULT_SETTINGS.keys()) | set(DEFAULT_BATCH_SETTINGS.keys())
+        known_keys.add("provider_models")
+        known_keys.add("cleaning_only")
+        known_keys.add("upscaling_only")
+        all_defaults = {**DEFAULT_SETTINGS, **DEFAULT_BATCH_SETTINGS}
+        known_keys.add("openai_compatible_url")
+        known_keys.add("openai_compatible_api_key")
+        known_keys.add("translation_mode")
+
+        config_to_write = {}
+        changed_setting_keys = []
+
+        provider_models_to_save = current_config_on_disk.get(
+            "provider_models", DEFAULT_SETTINGS["provider_models"].copy()
+        )
+        if not isinstance(provider_models_to_save, dict):  # Handle potential corruption
+            provider_models_to_save = DEFAULT_SETTINGS["provider_models"].copy()
+
+        # Migrate deprecated "Gemini" key → "Google"
+        if "Gemini" in provider_models_to_save:
+            provider_models_to_save.setdefault(
+                "Google", provider_models_to_save.pop("Gemini")
+            )
+
+        selected_provider = incoming_settings.get("provider")
+        selected_model = incoming_settings.get("model_name")
+        if selected_provider and selected_model:
+            provider_models_to_save[selected_provider] = selected_model
+
+        old_provider_models = current_config_on_disk.get("provider_models", {})
+        if old_provider_models != provider_models_to_save:
+            changed_setting_keys.append("provider_models")
+        config_to_write["provider_models"] = provider_models_to_save
+
+        for key in known_keys:
+            if key == "provider_models":
+                continue
+            incoming_value = incoming_settings.get(key)
+            current_value_on_disk = current_config_on_disk.get(key)
+            default_value = all_defaults.get(key)
+
+            value_to_write = (
+                incoming_value if incoming_value is not None else default_value
+            )
+            config_to_write[key] = value_to_write
+
+            changed = False
+            if key in current_config_on_disk:
+                if current_value_on_disk != value_to_write:
+                    changed = True
+            elif value_to_write != default_value:
+                changed = True
+
+            if changed:
+                changed_setting_keys.append(key)
+
+        config_to_write = clamp_settings(config_to_write)
+
+        if "last_seen_version" in current_config_on_disk:
+            config_to_write["last_seen_version"] = current_config_on_disk[
+                "last_seen_version"
+            ]
+
+        os.makedirs(CONFIG_FILE.parent, exist_ok=True)
+
+        known_in_order = [k for k in CANONICAL_CONFIG_KEY_ORDER if k in config_to_write]
+        unknown_keys = sorted(
+            [k for k in config_to_write if k not in CANONICAL_CONFIG_KEY_ORDER]
+        )
+        ordered_keys = known_in_order + unknown_keys
+        ordered_config: dict[str, Any] = OrderedDict(
+            (k, config_to_write[k]) for k in ordered_keys
+        )
+
+        # Write then swap, so a failed write can't leave a truncated config behind
+        tmp_file = CONFIG_FILE.with_name(CONFIG_FILE.name + ".tmp")
+        try:
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(ordered_config, f, indent=2)
+            os.replace(tmp_file, CONFIG_FILE)
+        finally:
+            tmp_file.unlink(missing_ok=True)
+
+        if changed_setting_keys:
+            changed_setting_keys = [k for k in changed_setting_keys if k is not None]
+            changed_setting_keys.sort()
+            return f"Saved changes: {', '.join(changed_setting_keys)}"
+        else:
+            return "Saved changes: none"
+
+    except Exception as e:
+        import traceback
+
+        traceback.print_exc()
+        return f"Failed to save settings: {e!s}"
+
+
+def get_saved_settings() -> dict[str, Any]:
+    """Get all saved settings from config file, falling back to defaults."""
+    settings = {}
+    settings.update(DEFAULT_SETTINGS)
+    settings.update(DEFAULT_BATCH_SETTINGS)
+
+    try:
+        if CONFIG_FILE.exists():
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                saved_config = json.load(f)
+
+            for key in settings:
+                if key in saved_config:
+                    settings[key] = saved_config[key]
+
+            if "provider_models" not in settings:
+                settings["provider_models"] = DEFAULT_SETTINGS["provider_models"].copy()
+            elif not isinstance(settings["provider_models"], dict):
+                log_message(
+                    "Warning: 'provider_models' in config is not a dictionary. Resetting.",
+                    always_print=True,
+                )
+                settings["provider_models"] = DEFAULT_SETTINGS["provider_models"].copy()
+
+            # Back-compat: migrate older configs
+            try:
+                # 1) provider string: Gemini -> Google, xAI -> SpaceXAI
+                if saved_config.get("provider") == "Gemini":
+                    settings["provider"] = "Google"
+                if saved_config.get("provider") == "xAI":
+                    settings["provider"] = "SpaceXAI"
+
+                # 2) API key: 'gemini_api_key' -> 'google_api_key'
+                if (
+                    "google_api_key" in settings and not settings["google_api_key"]
+                ) and (
+                    "gemini_api_key" in saved_config
+                    and saved_config.get("gemini_api_key")
+                ):
+                    settings["google_api_key"] = saved_config.get("gemini_api_key", "")
+
+                # 3) provider_models: move key 'Gemini' -> 'Google', 'xAI' -> 'SpaceXAI'
+                pm = settings.get("provider_models") or {}
+                if isinstance(pm, dict) and "Gemini" in pm:
+                    pm.setdefault("Google", pm.get("Gemini"))
+                    with contextlib.suppress(Exception):
+                        del pm["Gemini"]
+                    settings["provider_models"] = pm
+                if isinstance(pm, dict) and "xAI" in pm:
+                    pm.setdefault("SpaceXAI", pm.get("xAI"))
+                    with contextlib.suppress(Exception):
+                        del pm["xAI"]
+                    settings["provider_models"] = pm
+
+                # 4) ocr_method: paddleocr-vl -> paddleocr-vl-1.6
+                if settings.get("ocr_method") == "paddleocr-vl":
+                    settings["ocr_method"] = "paddleocr-vl-1.6"
+
+                # 5) sd.cpp cache: cache-dit/taylorseer/dbcache -> step-skip
+                if settings.get("outside_text_flux_sdcpp_cache_mode") in (
+                    "cache-dit",
+                    "taylorseer",
+                    "dbcache",
+                ):
+                    settings["outside_text_flux_sdcpp_cache_mode"] = "step-skip"
+            except Exception:
+                pass
+
+            loaded_provider = settings.get("provider", DEFAULT_SETTINGS["provider"])
+            provider_models_dict = settings.get(
+                "provider_models", DEFAULT_SETTINGS["provider_models"]
+            )
+            saved_model_for_provider = provider_models_dict.get(loaded_provider)
+
+            if loaded_provider in {"OpenRouter", "OpenAI-Compatible", "OpenCode"}:
+                settings["model_name"] = saved_model_for_provider
+            else:
+                valid_models = PROVIDER_MODELS.get(loaded_provider, [])
+                if (
+                    saved_model_for_provider
+                    and saved_model_for_provider in valid_models
+                ):
+                    settings["model_name"] = saved_model_for_provider
+                else:
+                    default_model_for_provider = DEFAULT_SETTINGS[
+                        "provider_models"
+                    ].get(loaded_provider)
+                    if (
+                        default_model_for_provider
+                        and default_model_for_provider in valid_models
+                    ):
+                        settings["model_name"] = default_model_for_provider
+                    elif valid_models:
+                        settings["model_name"] = valid_models[0]
+                    else:
+                        settings["model_name"] = None
+                    if (
+                        saved_model_for_provider
+                        and saved_model_for_provider != settings["model_name"]
+                    ):  # Only warn if there *was* a saved value that's now invalid/different
+                        log_message(
+                            f"Warning: Saved model '{saved_model_for_provider}' not valid "
+                            f"or available for provider '{loaded_provider}'. "
+                            f"Using '{settings['model_name']}'.",
+                            always_print=True,
+                        )
+
+    except json.JSONDecodeError:
+        log_message(
+            f"Warning: Could not decode config file at {CONFIG_FILE}. Using defaults.",
+            always_print=True,
+        )
+        default_provider = DEFAULT_SETTINGS["provider"]
+        if default_provider not in {"OpenRouter", "OpenAI-Compatible"}:
+            valid_models = PROVIDER_MODELS.get(default_provider, [])
+            settings["model_name"] = valid_models[0] if valid_models else None
+        else:
+            settings["model_name"] = None
+    except Exception as e:
+        log_message(
+            f"Warning: Error reading config file {CONFIG_FILE}: {e}. Using defaults.",
+            always_print=True,
+        )
+        default_provider = DEFAULT_SETTINGS["provider"]
+        if default_provider not in {"OpenRouter", "OpenAI-Compatible"}:
+            valid_models = PROVIDER_MODELS.get(default_provider, [])
+            settings["model_name"] = valid_models[0] if valid_models else None
+        else:
+            settings["model_name"] = None
+
+    return clamp_settings(settings)
+
+
+def reset_to_defaults() -> dict[str, Any]:
+    """Reset all settings to default values, preserving API keys and YOLO model if they exist."""
+    settings = {}
+    settings.update(DEFAULT_SETTINGS)
+    settings.update(DEFAULT_BATCH_SETTINGS)
+
+    # Preserve existing keys if they exist in the current saved config
+    current_saved = {}
+    if CONFIG_FILE.exists():
+        try:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                current_saved = json.load(f)
+        except Exception:
+            pass
+
+        preserved_keys = [
+            "google_api_key",
+            "openai_api_key",
+            "anthropic_api_key",
+            "xai_api_key",
+            "meta_api_key",
+            "deepseek_api_key",
+            "zai_api_key",
+            "moonshot_api_key",
+            "mimo_api_key",
+            "qwencloud_api_key",
+            "opencode_api_key",
+            "opencode_tier",
+            "openrouter_api_key",
+            "openai_compatible_api_key",
+            "outside_text_huggingface_token",
+            "last_seen_version",
+        ]
+        for key in preserved_keys:
+            if key in current_saved:
+                settings[key] = current_saved[key]
+
+        if "font_pack" in current_saved:
+            settings["font_pack"] = current_saved["font_pack"]
+        if "batch_font_pack" in current_saved:
+            settings["batch_font_pack"] = current_saved["batch_font_pack"]
+        if "outside_text_osb_font_pack" in current_saved:
+            settings["outside_text_osb_font_pack"] = current_saved[
+                "outside_text_osb_font_pack"
+            ]
+
+        if "provider" in current_saved:
+            settings["provider"] = current_saved["provider"]
+        if "provider_models" in current_saved and isinstance(
+            current_saved["provider_models"], dict
+        ):
+            settings["provider_models"] = current_saved["provider_models"].copy()
+        else:
+            settings["provider_models"] = DEFAULT_SETTINGS["provider_models"].copy()
+
+    if "provider_models" not in settings:
+        settings["provider_models"] = DEFAULT_SETTINGS["provider_models"].copy()
+
+    preserved_provider = settings.get("provider", DEFAULT_SETTINGS["provider"])
+    settings["model_name"] = settings["provider_models"].get(preserved_provider)
+    _apply_provider_sampling_defaults(settings, preserved_provider)
+    settings["cleaning_only"] = DEFAULT_SETTINGS["cleaning_only"]
+    settings["upscaling_only"] = DEFAULT_SETTINGS["upscaling_only"]
+    settings["translation_mode"] = DEFAULT_SETTINGS["translation_mode"]
+
+    return settings

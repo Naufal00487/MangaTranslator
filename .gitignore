@@ -1,0 +1,34 @@
+# Kredensial & Rahasia
+kunci_api.py
+telegram_rahasia.py
+.env
+
+# Folder Output, Cache & Temporary
+__pycache__/
+*.py[cod]
+*.bak
+backup_pdf/
+hasil_pdf/
+work/
+venv/
+telegram_data.json
+
+# Virtual environment bertitik & model AI besar
+.venv/
+Translator/models/
+*.safetensors
+*.onnx
+*.pth
+*.ckpt
+*.bin
+
+# Data pemakaian pribadi
+links.py
+glosarium/*
+!glosarium/.gitkeep
+pixiv_zip/
+pixiv_*_zip/
+venv_zyddnys/
+*.pdf
+*.zip
+*.cbz
